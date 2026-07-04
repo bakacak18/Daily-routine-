@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Günlük Jurnal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jurnal">
+<meta name="theme-color" content="#0C1822">
+<style>
+  :root{
+    --bg:#0C1822; --panel:#13232F; --line:#22394A; --text:#E9E4D8;
+    --dim:#8CA3B0; --amber:#FFB454; --teal:#43BFAD; --red:#E0604F;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));}
+  .wrap{max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px; padding-top:18px;}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
+  .dim{color:var(--dim); font-size:12px; letter-spacing:.08em;}
+  header{border-bottom:2px solid var(--line); padding-bottom:12px;}
+  .hrow{display:flex; align-items:center; justify-content:space-between;}
+  .nav{background:none; border:none; color:var(--dim); font-size:24px; padding:0 10px; cursor:pointer;}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px;}
+  .main-card{border-left:4px solid var(--amber); padding:16px;}
+  .row{display:flex; align-items:flex-start; gap:12px;}
+  .chk{width:30px; height:30px; border-radius:6px; border:2px solid var(--line);
+    background:transparent; color:var(--bg); font-weight:700; font-size:17px;
+    flex-shrink:0; cursor:pointer; transition:all .15s;}
+  .chk.done{background:var(--teal); border-color:var(--teal);}
+  .habit-name{font-size:15px; font-weight:600;}
+  .habit-target{font-size:12px; color:var(--dim); margin-left:8px;}
+  input[type=range]{width:100%; accent-color:var(--amber);}
+  .rating{display:flex; align-items:center; gap:10px; margin-top:8px;}
+  .rating span{min-width:40px; text-align:right; color:var(--amber); font-size:14px;}
+  .sub{border-top:1px dashed var(--line); margin-top:10px; padding-top:10px;}
+  .exrow{display:flex; justify-content:space-between; font-size:14px; padding:2px 0;}
+  .exrow .r{color:var(--amber);}
+  .btnrow{display:flex; gap:8px; margin-top:12px;}
+  .btn{flex:1; padding:10px 6px; border-radius:8px; font-weight:600; font-size:14px;
+    cursor:pointer; background:transparent;}
+  .btn.ok{border:1.5px solid var(--teal); color:var(--teal);}
+  .btn.ok.active{background:var(--teal); color:var(--bg);}
+  .btn.no{border:1.5px solid var(--red); color:var(--red);}
+  .btn.no.active{background:var(--red); color:var(--bg);}
+  .btn.solid{border:none; background:var(--teal); color:var(--bg); flex:0 0 auto; padding:10px 18px;}
+  .btn.solid.stop{background:var(--amber);}
+  .timer{font-size:30px;}
+  .timer.run{color:var(--amber);}
+  .week{display:flex; justify-content:space-between; margin-top:12px;}
+  .wd{display:flex; flex-direction:column; align-items:center; gap:4px; width:36px;}
+  .wd span{font-size:10px; color:var(--dim);}
+  .wd.on span{color:var(--amber);}
+  .dot{width:24px; height:24px; border-radius:6px; border:1px solid var(--line);}
+  .wd.on .dot{border-color:var(--amber);}
+  footer{text-align:center; padding:8px 0 20px; display:flex; flex-direction:column; gap:12px; align-items:center;}
+  .backup{display:flex; gap:14px;}
+  .backup button{background:none; border:none; color:var(--dim); font-size:12px;
+    text-decoration:underline; cursor:pointer;}
+  em{color:var(--dim); font-size:12px; font-style:italic;}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+"use strict";
+// ================= veriler =================
+const EX_HAFTAICI = [
+  {ad:"Düz şınav", set:2, base:7},
+  {ad:"Barbell row", set:1, base:7},
+  {ad:"Barfiks", set:1, base:5},
+  {ad:"Squat", set:1, base:5},
+];
+const EX_PAZAR = [
+  {ad:"Düz şınav", set:2, base:7},
+  {ad:"Ayak yükseltilmiş şınav", set:2, base:5, not:"üst göğüs"},
+  {ad:"Barbell row", set:1, base:7},
+  {ad:"Barfiks", set:1, base:5},
+  {ad:"Squat", set:1, base:5},
+  {ad:"Shoulder press", set:2, base:5},
+  {ad:"Ön kol", set:2, base:5},
+  {ad:"Arka kol", set:2, base:5},
+];
+const habitList = p => [
+  {id:"spor", ad:"Spor", hedef:p?"Tam program":"10 dk · sade program", ozel:"spor"},
+  {id:"nefes", ad:"Nefes egzersizi", hedef:"Wim Hof · süreni kaydet", ozel:"nefes"},
+  {id:"ingilizce", ad:"İngilizce", hedef:p?"25 dk":"10 dk"},
+  {id:"dus", ad:"Soğuk duş", hedef:"07:15"},
+  {id:"postur", ad:"Postür egzersizi", hedef:"5–10 dk"},
+  {id:"kitap", ad:"Kitap okuma", hedef:p?"20–25 dk":"5–10 dk"},
+];
+const GUNLER=["PAZAR","PAZARTESİ","SALI","ÇARŞAMBA","PERŞEMBE","CUMA","CUMARTESİ"];
+const AYLAR=["OCA","ŞUB","MAR","NİS","MAY","HAZ","TEM","AĞU","EYL","EKİ","KAS","ARA"];
+const KISA=["Pt","Sa","Ça","Pe","Cu","Ct","Pz"];
+
+// ================= yardımcılar =================
+const pad=n=>String(n).padStart(2,"0");
+const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fmtDate=d=>`${pad(d.getDate())} ${AYLAR[d.getMonth()]} ${d.getFullYear()} — ${GUNLER[d.getDay()]}`;
+const fmtSec=s=>`${Math.floor(s/60)}:${pad(s%60)}`;
+const resVal=r=>r==="success"?1:r==="fail"?-3:0;
+const bosGun=()=>({mainDone:false,mainRating:5,checks:{},ratings:{},sportResult:null,wimHofSec:0});
+
+const store={
+  get:(k,f)=>{try{const v=localStorage.getItem("jurnal:"+k);return v?JSON.parse(v):f;}catch(e){return f;}},
+  set:(k,v)=>{try{localStorage.setItem("jurnal:"+k,JSON.stringify(v));}catch(e){}},
+};
+
+// ================= durum =================
+let date=new Date(); date.setHours(0,0,0,0);
+let day=store.get("log:"+dkey(date), bosGun());
+let offset=store.get("sport-progress",{offset:0}).offset||0;
+let wimBest=store.get("wimhof-best",{best:0}).best||0;
+let summary=store.get("ozet",{});
+let running=false, elapsed=0, tick=null, t0=0;
+
+function saveDay(){
+  store.set("log:"+dkey(date), day);
+  summary[dkey(date)]=pct();
+  store.set("ozet",summary);
+}
+function pct(){
+  const hs=habitList(date.getDay()===0);
+  const toplam=hs.length+1;
+  const yapilan=(day.mainDone?1:0)+hs.filter(h=>day.checks[h.id]).length;
+  return Math.round(yapilan/toplam*100);
+}
+
+// ================= eylemler =================
+window.gotoDay=function(delta){
+  stopTimer(false);
+  date.setDate(date.getDate()+delta);
+  day=store.get("log:"+dkey(date), bosGun());
+  render();
+};
+window.toggleMain=function(){ day.mainDone=!day.mainDone; saveDay(); render(); };
+window.setMainRating=function(v){ day.mainRating=+v; saveDay(); renderVal("mainR", v); };
+window.toggleCheck=function(id){
+  if(id==="spor") return;
+  day.checks[id]=!day.checks[id]; saveDay(); render();
+};
+window.setRating=function(id,v){ day.ratings[id]=+v; saveDay(); renderVal("r_"+id, v); };
+window.sporSonuc=function(yeni){
+  const eski=day.sportResult;
+  const sonuc = eski===yeni ? null : yeni; // aynı butona basınca geri al
+  offset = offset - resVal(eski) + resVal(sonuc);
+  store.set("sport-progress",{offset});
+  day.sportResult=sonuc;
+  day.checks.spor = sonuc==="success";
+  saveDay(); render();
+};
+window.startTimer=function(){
+  running=true; elapsed=0; t0=Date.now();
+  tick=setInterval(()=>{ elapsed=Math.floor((Date.now()-t0)/1000); renderTimer(); },250);
+  render();
+};
+window.stopTimer=function(kaydet=true){
+  if(tick){clearInterval(tick); tick=null;}
+  if(running && kaydet && elapsed>0){
+    day.wimHofSec=Math.max(day.wimHofSec,elapsed);
+    day.checks.nefes=true;
+    if(day.wimHofSec>wimBest){ wimBest=day.wimHofSec; store.set("wimhof-best",{best:wimBest}); }
+    saveDay();
+  }
+  running=false; elapsed=0;
+  render();
+};
+window.yedekAl=function(){
+  const data={};
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(k.startsWith("jurnal:")) data[k]=localStorage.getItem(k);
+  }
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="jurnal-yedek-"+dkey(new Date())+".json";
+  a.click();
+};
+window.yedekYukle=function(input){
+  const f=input.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const data=JSON.parse(r.result);
+      Object.entries(data).forEach(([k,v])=>{ if(k.startsWith("jurnal:")) localStorage.setItem(k,v); });
+      day=store.get("log:"+dkey(date), bosGun());
+      offset=store.get("sport-progress",{offset:0}).offset||0;
+      wimBest=store.get("wimhof-best",{best:0}).best||0;
+      summary=store.get("ozet",{});
+      render();
+      alert("Yedek geri yüklendi.");
+    }catch(e){ alert("Dosya okunamadı."); }
+  };
+  r.readAsText(f);
+};
+
+// ================= görünüm =================
+function renderVal(id,v){ const el=document.getElementById(id); if(el) el.textContent=v+"/10"; }
+function renderTimer(){
+  const el=document.getElementById("timerVal");
+  if(el) el.textContent=fmtSec(running?elapsed:day.wimHofSec);
+}
+function esc(s){ return s; }
+
+function render(){
+  const pazar=date.getDay()===0;
+  const habits=habitList(pazar);
+  const exs=pazar?EX_PAZAR:EX_HAFTAICI;
+  const seviye=offset-resVal(day.sportResult);
+  const reps=b=>Math.max(1,b+seviye);
+  const ana=pazar
+    ? {ad:"Hobi & gelişim günü", detay:"Bugün ana görevin: alışkanlıklarına tam süreleriyle zaman ayırmak."}
+    : {ad:"Denizcilik / mesleki çalışma", detay:"SMS, SOLAS, vardiya görevleri — bugünün ana dalı bu."};
+
+  // hafta şeridi
+  const bas=new Date(date); bas.setDate(date.getDate()-((date.getDay()+6)%7));
+  let hafta="";
+  for(let i=0;i<7;i++){
+    const d=new Date(bas); d.setDate(bas.getDate()+i);
+    const k=dkey(d), p=summary[k], on=d.getTime()===date.getTime();
+    const bg=p==null?"transparent":p>=100?"var(--teal)":p>0?"rgba(67,191,173,.35)":"transparent";
+    hafta+=`<div class="wd ${on?"on":""}"><span class="mono">${KISA[i]}</span><div class="dot" style="background:${bg}"></div></div>`;
+  }
+
+  let html=`
+  <header>
+    <div class="hrow">
+      <button class="nav" onclick="gotoDay(-1)" aria-label="Önceki gün">‹</button>
+      <div style="text-align:center">
+        <div class="dim">GÜNLÜK JURNAL</div>
+        <div class="mono" style="font-size:15px;margin-top:2px">${fmtDate(date)}</div>
+      </div>
+      <button class="nav" onclick="gotoDay(1)" aria-label="Sonraki gün">›</button>
+    </div>
+    <div class="week">${hafta}</div>
+  </header>
+
+  <section class="card main-card">
+    <div class="dim">ANA GÖREV</div>
+    <div class="row" style="margin-top:8px">
+      <button class="chk ${day.mainDone?"done":""}" onclick="toggleMain()">${day.mainDone?"✓":""}</button>
+      <div style="flex:1">
+        <div style="font-size:17px;font-weight:700">${ana.ad}</div>
+        <div style="color:var(--dim);font-size:13px;margin-top:2px">${ana.detay}</div>
+        ${day.mainDone?`
+        <div class="rating">
+          <input type="range" min="0" max="10" value="${day.mainRating}" oninput="setMainRating(this.value)">
+          <span class="mono" id="mainR">${day.mainRating}/10</span>
+        </div>`:""}
+      </div>
+    </div>
+  </section>
+
+  <div class="dim">YAN DAL — ALIŞKANLIKLAR</div>`;
+
+  for(const h of habits){
+    const done=!!day.checks[h.id];
+    html+=`<section class="card">
+      <div class="row" style="align-items:center">
+        <button class="chk ${done?"done":""}" onclick="toggleCheck('${h.id}')">${done?"✓":""}</button>
+        <div style="flex:1">
+          <span class="habit-name">${h.ad}</span>
+          <span class="habit-target mono">${h.hedef}</span>
+        </div>
+      </div>`;
+
+    if(h.ozel==="spor"){
+      html+=`<div class="sub">
+        <div class="hrow">
+          <span class="dim">${pazar?"PAZAR PROGRAMI":"SADE PROGRAM"}</span>
+          <span class="mono" style="font-size:12px;color:${seviye>=0?"var(--teal)":"var(--red)"}">SEVİYE ${seviye>=0?"+":""}${seviye}</span>
+        </div>
+        <div style="margin-top:8px">
+          ${exs.map(e=>`<div class="exrow"><span>${e.ad}${e.not?` <em>(${e.not})</em>`:""}</span><span class="mono r">${e.set} × ${reps(e.base)}</span></div>`).join("")}
+        </div>
+        <div class="btnrow">
+          <button class="btn ok ${day.sportResult==="success"?"active":""}" onclick="sporSonuc('success')">Tamamladım · yarın +1</button>
+          <button class="btn no ${day.sportResult==="fail"?"active":""}" onclick="sporSonuc('fail')">Yapamadım · −3</button>
+        </div>
+      </div>`;
+    }
+
+    if(h.ozel==="nefes"){
+      html+=`<div class="sub">
+        <div class="hrow">
+          <span class="mono timer ${running?"run":""}" id="timerVal">${fmtSec(running?elapsed:day.wimHofSec)}</span>
+          ${running
+            ?`<button class="btn solid stop" onclick="stopTimer(true)">Bitir · kaydet</button>`
+            :`<button class="btn solid" onclick="startTimer()">Nefes tut · başlat</button>`}
+        </div>
+        <div class="hrow mono" style="font-size:12px;color:var(--dim);margin-top:8px">
+          <span>Bugünün en iyisi: ${fmtSec(day.wimHofSec)}</span>
+          <span style="color:${day.wimHofSec>=wimBest&&wimBest>0?"var(--amber)":"var(--dim)"}">Rekor: ${fmtSec(wimBest)}</span>
+        </div>
+      </div>`;
+    }
+
+    if(done){
+      const v=day.ratings[h.id]??5;
+      html+=`<div class="rating">
+        <input type="range" min="0" max="10" value="${v}" oninput="setRating('${h.id}',this.value)">
+        <span class="mono" id="r_${h.id}">${v}/10</span>
+      </div>`;
+    }
+    html+=`</section>`;
+  }
+
+  html+=`<footer>
+    <div class="mono dim">${pct()}% TAMAMLANDI — VİYA BÖYLE</div>
+    <div class="backup">
+      <button onclick="yedekAl()">Yedek indir</button>
+      <label><button onclick="this.nextElementSibling.click()">Yedek yükle</button><input type="file" accept=".json" style="display:none" onchange="yedekYukle(this)"></label>
+    </div>
+  </footer>`;
+
+  document.getElementById("app").innerHTML=html;
+}
+render();
+
+// service worker (çevrimdışı çalışma)
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
